@@ -28,11 +28,19 @@ where id = '<SUPABASE_AUTH_USER_UUID>';
 4. Build frontend dengan `VITE_API_URL` berisi origin Worker. Jalankan `npx wrangler pages deploy dist --project-name belajarnyok --branch production`. Pages melayani navigasi SPA dan header keamanan dari `public/`.
 5. Buka CMS dan pilih **Muat materi contoh** bila katalog masih kosong. Materi contoh juga bisa ditambahkan melalui CMS atau MCP.
 
-Untuk GitHub Actions, buat environment `production`. Isi variabel `CLOUDFLARE_ACCOUNT_ID`, `PUBLIC_ORIGIN`, dan `SUPABASE_PROJECT_REF`. Isi secrets `CLOUDFLARE_API_TOKEN`, `SUPABASE_ACCESS_TOKEN`, dan `SUPABASE_DB_PASSWORD`. Jalankan workflow **Production deployment** setelah Worker dan proyek Pages siap. Pipeline menjalankan tes, migrasi, build, lalu deployment.
+Untuk GitHub Actions, gunakan environment `production`. Isi variable `CLOUDFLARE_ACCOUNT_ID` dan `SUPABASE_PROJECT_REF`. Isi secrets `CLOUDFLARE_API_TOKEN` (Pages), `CLOUDFLARE_WORKER_API_TOKEN` (Worker), `SUPABASE_ACCESS_TOKEN`, dan `SUPABASE_DB_PASSWORD`. Jangan memakai satu token Cloudflare lintas izin produk.
 
 ### Deployment frontend otomatis
 
-Workflow **Frontend production deployment** berjalan setelah push perubahan aplikasi ke `main`, menjalankan unit test, build dan Playwright dengan API demo, lalu membangun frontend dengan URL Worker produksi dan menerbitkan Pages branch `production`. Workflow ini tidak mengubah Worker maupun Supabase. Isi secret `CLOUDFLARE_API_TOKEN` dan variable `CLOUDFLARE_ACCOUNT_ID` pada environment `production`; token harus memiliki izin Pages Edit yang sesuai. Untuk perubahan kontrak API atau database, koordinasikan deployment backend terlebih dahulu. Workflow **Production deployment** tetap manual dan hanya boleh dijalankan dari `main`. Periksa Actions dan deployment Pages untuk memastikan keberhasilan.
+Workflow **Frontend production deployment** berjalan setelah push perubahan aplikasi ke `main`, menjalankan unit test, build dan Playwright dengan API demo, lalu membangun frontend dengan URL Worker produksi dan menerbitkan Pages branch `production`. Workflow ini tidak mengubah Worker maupun Supabase. Isi secret `CLOUDFLARE_API_TOKEN` dan variable `CLOUDFLARE_ACCOUNT_ID` pada environment `production`; token harus memiliki izin Pages Edit yang sesuai. Workflow ini hanya dipicu oleh perubahan frontend (`src/`, `public/`, `shared/`, dan konfigurasi build), bukan perubahan backend atau migrasi saja.
+
+### Pemeriksaan Worker dan full-stack
+
+Workflow **Cloudflare Worker connection check** memvalidasi secret `CLOUDFLARE_WORKER_API_TOKEN` dengan membaca daftar deployment Worker yang sudah ada, lalu memanggil `GET /api/config`. Kedua pemeriksaan bersifat read-only dan tidak mengubah Worker atau database. Token harus memiliki Workers Scripts Edit/Workers Editor pada akun atau Worker `belajarnyok-mcp`.
+
+Workflow **Full-stack production deployment** hanya berjalan manual dari `main` dan menggunakan environment `production`. Secara default, workflow menjalankan tes, build, menautkan proyek Supabase, menampilkan riwayat migrasi, dan menjalankan `supabase db push --dry-run --remote`. Ini adalah mode preview: tidak ada migrasi atau deployment yang diterapkan. Setelah meninjau log dry-run, jalankan ulang workflow dengan input `apply_production_changes` dicentang untuk menerapkan migrasi, deploy Worker, dan deploy Pages. Migrasi dijalankan secara berurutan sebelum Worker dan Pages.
+
+Worker deploy memakai `CLOUDFLARE_WORKER_API_TOKEN` dan `wrangler deploy --keep-vars` agar variable remote yang dikelola di Dashboard tidak terhapus. Pages deploy memakai token `CLOUDFLARE_API_TOKEN` terpisah. Secret Worker yang sudah terpasang tidak perlu dimasukkan ke frontend atau Git. Jangan menjalankan deployment full-stack bersamaan dengan migrasi manual lain. Pastikan migration SQL sudah ditinjau sebelum mengaktifkan input apply.
 
 ## 3. Verifikasi layanan
 
