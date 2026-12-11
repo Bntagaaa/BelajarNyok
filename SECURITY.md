@@ -1,0 +1,9 @@
+# Keamanan BelajarNyok
+
+- Worker memverifikasi bearer token Supabase melalui endpoint Auth. Peran disimpan pada profil privat yang hanya dapat diubah melalui prosedur administratif. Penulisan konten dan penilaian terjadi melalui server.
+- Tabel dibuat di skema privat, RLS diaktifkan, dan akses langsung bagi role publik, anonim, serta pengguna Supabase dicabut. Hanya service role Worker yang menerima akses RPC. Kunci service role tidak dikirim ke Vite atau klien MCP.
+- Kunci dan pembahasan simulasi tersimpan pada snapshot privat dan hanya dikirim setelah percobaan diserahkan. Endpoint percobaan menguji kepemilikan. Pada mode latihan, pembahasan diberikan setelah penilaian jawaban.
+- MCP memerlukan OAuth, PKCE S256, redirect URI yang terdaftar, token terikat resource, peran, dan cakupan izin. Token disimpan dalam bentuk hash, kode ditukar satu kali, refresh token dirotasi, dan token dalam keluarga dapat dicabut. Audit menyimpan aktor, tindakan, sumber, dan waktu.
+- HTML dari Markdown dan Tiptap disanitasi. Input blok dan aturan soal divalidasi. Grafik menggunakan fungsi yang dipilih dari registri dengan konfigurasi data. Dependensi JSXGraph membawa parser umum, tetapi renderer BelajarNyok tidak meneruskan kode atau ekspresi bebas ke parser tersebut. CSP menonaktifkan `unsafe-eval`.
+- Unggahan membatasi ukuran dan memeriksa tipe berdasarkan isi. Bucket privat diakses melalui API media. Tautan aset ber-ID acak dapat dibuka siapa saja yang memegang tautan; gunakan media yang aman untuk diterbitkan. Jangan unggah data pribadi atau dokumen rahasia sebagai aset materi.
+- Jalankan OAuth dan Google sign-in pada HTTPS produksi dengan origin yang tepat. Simpan kredensial di secrets provider. Pisahkan data nyata dari lingkungan demo dan evaluasi kebijakan retensi audit, batas laju, serta akses analitik sesuai kebutuhan sekolah sebelum menerima siswa.
