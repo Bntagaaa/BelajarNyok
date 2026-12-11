@@ -135,6 +135,17 @@ const mimes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
 };
 const staticRoot = resolve('dist');
+const staticHeaders = production
+  ? Object.fromEntries(
+      (await readFile(join(staticRoot, '_headers'), 'utf8'))
+        .split('\n')
+        .filter((line) => line.startsWith('  '))
+        .map((line) => {
+          const delimiter = line.indexOf(':');
+          return [line.slice(0, delimiter).trim(), line.slice(delimiter + 1).trim()];
+        }),
+    )
+  : {};
 const http = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', origin);
   if (
@@ -176,7 +187,7 @@ const http = createServer(async (req, res) => {
     filename = join(staticRoot, 'index.html');
   res.writeHead(200, {
     'Content-Type': mimes[extname(filename)] ?? 'application/octet-stream',
-    'X-Content-Type-Options': 'nosniff',
+    ...staticHeaders,
     'Cache-Control': url.pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
   });
   createReadStream(filename)

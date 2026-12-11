@@ -36,4 +36,35 @@ describe('Supabase migration on PostgreSQL', () => {
     ]);
     expect(result.rows[0]?.data).toEqual([child]);
   });
+  it('combines ID filters, null equality, and deadline ordering for scheduled submissions', async () => {
+    await commit([
+      {
+        table: 'audit',
+        id: 'past',
+        data: { id: 'past', expiresAt: '2026-01-01T00:00:00Z', submittedAt: null },
+      },
+      {
+        table: 'audit',
+        id: 'future',
+        data: { id: 'future', expiresAt: '2026-12-30T00:00:00Z', submittedAt: null },
+      },
+      {
+        table: 'audit',
+        id: 'submitted',
+        data: { id: 'submitted', expiresAt: '2026-01-01T00:00:00Z', submittedAt: '2026-01-01T00:01:00Z' },
+      },
+    ]);
+    const result = await db.query<{ data: { id: string }[] }>(
+      "select public.bny_list('audit',$1::jsonb) data",
+      [
+        JSON.stringify({
+          ids: ['past', 'future', 'submitted'],
+          eq: { submittedAt: null },
+          before: { field: 'expiresAt', value: '2026-11-01T00:00:00Z' },
+          sort: 'expiresAt',
+        }),
+      ],
+    );
+    expect(result.rows[0]?.data.map((record) => record.id)).toEqual(['past']);
+  });
 });

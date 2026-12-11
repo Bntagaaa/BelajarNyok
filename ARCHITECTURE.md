@@ -12,7 +12,7 @@ flowchart LR
     API --> Media[Supabase Storage]
 ```
 
-- **Antarmuka** menggunakan React, TypeScript, Vite, Tailwind, Motion dan komponen UI lokal dengan token warna, ukuran, dan keadaan interaksi yang sama. Komponen lokal dipilih untuk menjaga tampilan desain dan mengurangi dependensi dasar. Tiptap berada di editor admin. KaTeX, JSXGraph, dan Recharts dimuat saat fitur tersebut dibuka.
+- **Antarmuka** menggunakan React, TypeScript, Vite, Tailwind, Motion dan tombol shadcn/ui yang disimpan di repositori bersama komponen UI lokal dengan token warna, ukuran, dan keadaan interaksi yang sama. Komponen memakai varian desain yang sama dan dapat dikembangkan langsung di repositori. Tiptap berada di editor admin. KaTeX, JSXGraph, dan Recharts dimuat saat fitur tersebut dibuka.
 - **Model konten** berada di `shared/model.ts`. Penulis, REST, dan MCP menggunakan validasi server yang sama. Halaman siswa dan pratinjau CMS menggunakan `src/blocks.tsx`.
 - **Penyimpanan** menggunakan tabel per jenis entitas, kunci asing dari kolom relasional, serta JSONB untuk dokumen yang berubah menurut versi. Blok, opsi soal, keanggotaan kuis, dan jawaban disimpan dalam dokumen terkait. Model ini mempertahankan snapshot soal dan jawaban ketika bank soal berubah. Beberapa entitas tidak memiliki tabel tersendiri seperti pada model relasional penuh.
 - **Perubahan atomik** memakai RPC PostgreSQL dengan penguncian transaksi dan pemeriksaan nilai sebelumnya. Revisi materi dan catatan audit disimpan bersama perubahan. API demo menggunakan kontrak penyimpanan yang sama dengan SQLite.

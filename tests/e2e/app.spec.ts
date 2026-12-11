@@ -229,6 +229,11 @@ test('remote MCP negotiates Streamable HTTP, uses OAuth PKCE, and creates an ide
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name)).toContain('create_lesson');
   expect(tools).toHaveLength(43);
+  const schema = await client.callTool({ name: 'get_content_schema', arguments: {} });
+  expect(schema.isError).not.toBe(true);
+  expect(schema.structuredContent).toHaveProperty('result.block');
+  expect((await client.listResources()).resources[0]?.uri).toBe('belajarnyok://schemas/v1');
+  expect((await client.listPrompts()).prompts[0]?.name).toBe('author_lesson');
   const args = {
     content: {
       kind: 'lesson',

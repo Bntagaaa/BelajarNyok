@@ -34,7 +34,7 @@ export const getConfig = () =>
   }));
 export function supabase(config: Config) {
   return (supabasePromise ??= import('@supabase/supabase-js').then(({ createClient }) =>
-    createClient(config.supabaseUrl!, config.anonKey!),
+    createClient(config.supabaseUrl!, config.anonKey!, { auth: { flowType: 'pkce' } }),
   ));
 }
 export function asset(url: string) {

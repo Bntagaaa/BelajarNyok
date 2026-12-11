@@ -39,6 +39,7 @@ import { AppContext, useApp } from './app-context';
 import { cx, Empty, ErrorBox, Loading, useQuery } from './ui';
 import { Dashboard, Subjects, Saved, ProgressPage, QuizList } from './student';
 import './styles.css';
+import { Button } from './components/ui/button';
 
 const Lesson = lazy(() => import('./lesson'));
 const Quiz = lazy(() => import('./quiz'));
@@ -210,7 +211,11 @@ function Shell() {
             <span>{pages[first] ?? 'Ruang Belajar'}</span>
           </div>
           <div className="header-actions">
-            <button className="header-search" onClick={() => setSearch(true)}>
+            <button
+              className="header-search"
+              aria-label="Cari materi atau kuis"
+              onClick={() => setSearch(true)}
+            >
               <Search size={17} /> <span>Cari materi atau kuis</span>
               <kbd>Ctrl K</kbd>
             </button>
@@ -379,9 +384,9 @@ function Auth() {
               minLength={8}
             />
           </label>
-          <button className="btn primary full" disabled={busy}>
+          <Button size="full" disabled={busy}>
             {busy ? 'Memproses…' : mode === 'login' ? 'Masuk' : 'Daftar'}
-          </button>
+          </Button>
         </form>
         <p>
           {mode === 'login' ? 'Belum punya akun?' : 'Sudah punya akun?'}{' '}

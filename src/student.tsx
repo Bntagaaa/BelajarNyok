@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useApp } from './app-context';
+import { Button } from './components/ui/button';
 import {
   useQuery,
   Loading,
@@ -133,9 +134,11 @@ export function Dashboard() {
             bukan sekadar hafal.
           </h2>
           <p>Pelajari konsep, coba visualisasi interaktif, dan uji pemahamanmu dalam satu tempat.</p>
-          <Link to={lesson ? '/materi/' + lesson.id : '/pelajaran'} className="btn hero-button">
-            Mulai belajar <ArrowRight size={18} />
-          </Link>
+          <Button asChild variant="hero">
+            <Link to={lesson ? '/materi/' + lesson.id : '/pelajaran'}>
+              Mulai belajar <ArrowRight size={18} />
+            </Link>
+          </Button>
         </div>
       </div>
       {error && <ErrorBox>{error}</ErrorBox>}
