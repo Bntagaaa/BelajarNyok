@@ -40,7 +40,7 @@ jobs:
     environment: production
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID || 'aed844a5ad717a3f5c6703b77e3a4236' }}
       VITE_API_URL: https://belajarnyok-mcp.belajarnyokk.workers.dev
     steps:
       - uses: actions/checkout@v4

@@ -15,7 +15,6 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   Bookmark,
   ChartNoAxesColumnIncreasing,
   ChevronDown,
@@ -180,12 +179,6 @@ function Shell() {
             <Settings size={19} />
             Pengaturan
           </NavLink>
-          {app.profile && app.profile.role !== 'student' && (
-            <Link to="/admin">
-              <BookOpen size={19} />
-              Admin CMS
-            </Link>
-          )}
           <button className="side-profile" onClick={() => nav('/profil')}>
             <span className="avatar purple">{initials}</span>
             <span>
@@ -241,11 +234,6 @@ function Shell() {
                   <Link to="/profil">
                     <Settings size={16} /> Pengaturan
                   </Link>
-                  {app.profile?.role === 'admin' && (
-                    <Link to="/admin">
-                      <BookOpen size={16} /> Admin CMS
-                    </Link>
-                  )}
                   {app.profile ? (
                     <button onClick={exit}>
                       <LogIn size={16} /> Keluar
