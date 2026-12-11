@@ -11,8 +11,6 @@ on:
       - 'package*.json'
       - '.github/workflows/pages.yml'
       - 'shared/**'
-      - 'server/**'
-      - 'supabase/**'
   workflow_dispatch:
 permissions:
   contents: read
