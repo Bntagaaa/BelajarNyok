@@ -309,3 +309,18 @@ test('dashboard keyboard navigation, mobile layout, and accessibility rules', as
   ).toEqual([]);
   await context.close();
 });
+
+
+test('public legal pages are linked and accessible without login', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Kebijakan Privasi', exact: true }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page.getByRole('heading', { name: 'Kebijakan Privasi', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '3. Masuk dengan Google' })).toBeVisible();
+  await page.getByRole('link', { name: 'Ketentuan Layanan', exact: true }).click();
+  await expect(page).toHaveURL(/\/terms$/);
+  await expect(page.getByRole('heading', { name: 'Ketentuan Layanan', exact: true })).toBeVisible();
+  await page.goto('/masuk');
+  await expect(page.getByRole('link', { name: 'Kebijakan Privasi', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ketentuan Layanan', exact: true })).toBeVisible();
+});
