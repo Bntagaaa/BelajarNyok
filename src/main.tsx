@@ -37,6 +37,7 @@ import type { Profile } from '../shared/model';
 import { AppContext, useApp } from './app-context';
 import { cx, Empty, ErrorBox, Loading, useQuery } from './ui';
 import { Dashboard, Subjects, Saved, ProgressPage, QuizList } from './student';
+import { LegalPage, LegalLinks } from './legal';
 import './styles.css';
 import { Button } from './components/ui/button';
 
@@ -250,6 +251,7 @@ function Shell() {
         </header>
         <main id="main" className="main" tabIndex={-1}>
           <Outlet />
+          <LegalLinks />
         </main>
       </div>
       {search && (
@@ -388,6 +390,7 @@ function Auth() {
             {mode === 'login' ? 'Daftar' : 'Masuk'}
           </button>
         </p>
+        <LegalLinks />
       </div>
     </main>
   );
@@ -631,6 +634,8 @@ function App() {
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/masuk" element={<Auth />} />
+            <Route path="/privacy" element={<LegalPage kind="privacy" />} />
+            <Route path="/terms" element={<LegalPage kind="terms" />} />
             <Route path="/integrasi" element={<Consent />} />
             <Route path="/admin/*" element={<Admin />} />
             <Route element={<Shell />}>

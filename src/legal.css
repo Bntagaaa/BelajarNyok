@@ -1,0 +1,12 @@
+.legal-page { max-width: 920px; margin: 0 auto; padding: 24px clamp(16px, 5vw, 48px) 48px; }
+.legal-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 28px; }
+.legal-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; text-decoration: none; color: inherit; }
+.legal-document { line-height: 1.75; overflow-wrap: anywhere; }
+.legal-document h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.2; margin: 8px 0; }
+.legal-document h2 { font-size: 20px; line-height: 1.4; margin: 32px 0 8px; }
+.legal-document p { margin: 0 0 12px; }
+.legal-kicker { font-size: 12px; letter-spacing: .12em; font-weight: 700; }
+.legal-date { opacity: .8; }
+.legal-document a, .legal-header > a:last-child, .legal-links a { text-decoration: underline; color: inherit; text-underline-offset: 3px; }
+.legal-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; padding: 20px 0; font-size: 13px; }
+.legal-links a:focus-visible, .legal-document a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
