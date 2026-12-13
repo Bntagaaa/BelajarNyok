@@ -25,7 +25,7 @@ import {
   visible,
 } from './domain.ts';
 import type { Actor } from './domain.ts';
-import { handleMcp } from './mcp.ts';
+import { handleMcp, isAllowedMcpOrigin } from './mcp.ts';
 import { seed } from './seed.ts';
 import { importBackup } from './import.ts';
 
@@ -35,6 +35,13 @@ async function route(request: Request, env: Env) {
     method = request.method;
   const [a, b, c, d] = path.split('/').slice(2);
   const eq = (p: string, m = 'GET') => path === p && method === m;
+  if (path === '/' && (method === 'GET' || method === 'HEAD'))
+    return json({
+      name: 'BelajarNyok',
+      status: 'ok',
+      mcp: env.origin + '/mcp',
+      metadata: env.origin + '/.well-known/oauth-protected-resource/mcp',
+    });
   if (path === '/mcp') return handleMcp(request, env);
   const response = await oauth(request, env, path);
   if (response) return response;
@@ -321,16 +328,37 @@ async function route(request: Request, env: Env) {
 }
 export async function api(request: Request, env: Env) {
   const origin = request.headers.get('Origin');
+  const pathname = new URL(request.url).pathname;
+  const isMcpCorsPath =
+    pathname === '/mcp' ||
+    pathname.startsWith('/.well-known/') ||
+    (pathname.startsWith('/oauth/') && pathname !== '/oauth/consent');
   const headers = new Headers({
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     Vary: 'Origin',
   });
-  if (origin && (origin === env.frontend || origin === env.origin)) {
+  if (
+    origin &&
+    (isMcpCorsPath ? isAllowedMcpOrigin(origin, env) : origin === env.frontend || origin === env.origin)
+  ) {
     headers.set('Access-Control-Allow-Origin', origin);
-    headers.set('Access-Control-Allow-Headers', 'Authorization, Content-Type, MCP-Protocol-Version');
-    headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, OPTIONS');
-    headers.set('Access-Control-Expose-Headers', 'WWW-Authenticate, MCP-Protocol-Version');
+    headers.set(
+      'Access-Control-Allow-Headers',
+      isMcpCorsPath
+        ? 'Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID'
+        : 'Authorization, Content-Type, MCP-Protocol-Version',
+    );
+    headers.set(
+      'Access-Control-Allow-Methods',
+      isMcpCorsPath ? 'GET, POST, DELETE, OPTIONS' : 'GET, POST, PATCH, PUT, OPTIONS',
+    );
+    headers.set(
+      'Access-Control-Expose-Headers',
+      isMcpCorsPath
+        ? 'WWW-Authenticate, MCP-Protocol-Version, Mcp-Session-Id'
+        : 'WWW-Authenticate, MCP-Protocol-Version',
+    );
   }
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   let result: Response;

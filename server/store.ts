@@ -18,6 +18,8 @@ export type OAuthRecord = {
   kind: 'client' | 'consent' | 'code' | 'access' | 'refresh';
   expires: number;
   clientId?: string;
+  authMethod?: 'none' | 'client_secret_post' | 'client_secret_basic';
+  secretHash?: string;
   redirects?: string[];
   name?: string;
   redirect?: string;

@@ -187,6 +187,37 @@ const redirectOK = (uri: string) => {
 };
 const oauthError = (error: string, description: string, status = 400) =>
   json({ error, error_description: description }, status);
+const normalizeResource = (raw: string | null, canonical: string) => {
+  if (raw === null || raw === '') return canonical;
+  if (raw === canonical + '/') return canonical;
+  return raw;
+};
+function clientCredentials(request: Request, params: URLSearchParams) {
+  const auth = request.headers.get('Authorization');
+  const formId = params.get('client_id');
+  const formSecret = params.get('client_secret');
+  if (!auth) return { clientId: formId, clientSecret: formSecret, invalid: false };
+  const match = auth.match(/^Basic\s+(\S+)$/i);
+  if (!match) return { clientId: null, clientSecret: null, invalid: true };
+  let decoded: string;
+  try {
+    decoded = new TextDecoder().decode(Uint8Array.from(atob(match[1]), (c) => c.charCodeAt(0)));
+  } catch {
+    return { clientId: null, clientSecret: null, invalid: true };
+  }
+  const sep = decoded.indexOf(':');
+  if (sep < 0) return { clientId: null, clientSecret: null, invalid: true };
+  let basicId: string, basicSecret: string;
+  try {
+    basicId = decodeURIComponent(decoded.slice(0, sep));
+    basicSecret = decodeURIComponent(decoded.slice(sep + 1));
+  } catch {
+    return { clientId: null, clientSecret: null, invalid: true };
+  }
+  if ((formId !== null && formId !== basicId) || (formSecret !== null && formSecret !== basicSecret))
+    return { clientId: null, clientSecret: null, invalid: true };
+  return { clientId: basicId, clientSecret: basicSecret, invalid: false };
+}
 const accessPair = async (env: Env, record: OAuthRecord) => {
   const access = TOKEN(),
     refresh = TOKEN(),
@@ -223,10 +254,12 @@ const accessPair = async (env: Env, record: OAuthRecord) => {
 };
 export async function oauth(request: Request, env: Env, path: string): Promise<Response | null> {
   const origin = env.origin,
-    resource = origin + '/mcp';
+    resource = origin + '/mcp',
+    method = request.method;
   if (
-    path === '/.well-known/oauth-protected-resource/mcp' ||
-    path === '/.well-known/oauth-protected-resource'
+    (method === 'GET' || method === 'HEAD') &&
+    (path === '/.well-known/oauth-protected-resource/mcp' ||
+      path === '/.well-known/oauth-protected-resource')
   ) {
     return json({
       resource,
@@ -236,7 +269,14 @@ export async function oauth(request: Request, env: Env, path: string): Promise<R
       resource_name: 'BelajarNyok',
     });
   }
-  if (path === '/.well-known/oauth-authorization-server') {
+  if (
+    (method === 'GET' || method === 'HEAD') &&
+    (path === '/.well-known/oauth-authorization-server' ||
+      path === '/.well-known/oauth-authorization-server/mcp' ||
+      path === '/.well-known/openid-configuration' ||
+      path === '/.well-known/openid-configuration/mcp' ||
+      path === '/mcp/.well-known/openid-configuration')
+  ) {
     return json({
       issuer: origin,
       authorization_endpoint: origin + '/oauth/authorize',
@@ -244,43 +284,60 @@ export async function oauth(request: Request, env: Env, path: string): Promise<R
       registration_endpoint: origin + '/oauth/register',
       revocation_endpoint: origin + '/oauth/revoke',
       response_types_supported: ['code'],
+      response_modes_supported: ['query'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
-      token_endpoint_auth_methods_supported: ['none'],
-      revocation_endpoint_auth_methods_supported: ['none'],
+      token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
+      revocation_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
       code_challenge_methods_supported: ['S256'],
       scopes_supported: scopes,
     });
   }
   if (!path.startsWith('/oauth/')) return null;
-  const method = request.method;
   if (path === '/oauth/register' && method === 'POST') {
     await limit(env.store, 'oauth_register_' + (request.headers.get('CF-Connecting-IP') ?? 'local'), 20);
-    const v = parse(
-      z.object({
-        redirect_uris: z.array(z.string().max(1500).refine(redirectOK)).min(1).max(8),
-        client_name: z.string().max(120).default('Klien MCP'),
-        token_endpoint_auth_method: z.literal('none').optional(),
-        grant_types: z.array(z.enum(['authorization_code', 'refresh_token'])).optional(),
-        response_types: z.array(z.literal('code')).optional(),
-      }),
-      await input(request),
-    );
+    const parsed = z
+      .object({
+        redirect_uris: z.array(z.string().max(2048).refine(redirectOK)).min(1).max(16),
+        client_name: z.string().trim().max(180).optional(),
+        token_endpoint_auth_method: z
+          .enum(['none', 'client_secret_post', 'client_secret_basic'])
+          .default('none'),
+        grant_types: z.array(z.enum(['authorization_code', 'refresh_token'])).min(1).optional(),
+        response_types: z.array(z.literal('code')).min(1).optional(),
+      })
+      .safeParse(await input(request));
+    if (!parsed.success) {
+      const redirectFailed = parsed.error.issues.some((i) => i.path[0] === 'redirect_uris');
+      return oauthError(
+        redirectFailed ? 'invalid_redirect_uri' : 'invalid_client_metadata',
+        parsed.error.issues.map((i) => i.message).join(' · ') || 'Metadata klien tidak valid.',
+      );
+    }
+    const v = parsed.data;
+    const authMethod = v.token_endpoint_auth_method;
+    const clientName = v.client_name || 'Klien MCP';
+    const clientSecret = authMethod === 'none' ? undefined : TOKEN();
+    const issuedAt = Math.floor(Date.now() / 1000);
     const client: OAuthRecord = {
       id: uid(),
       kind: 'client',
       expires: Date.now() + 365 * 24 * ttl,
+      authMethod,
+      ...(clientSecret ? { secretHash: await digest(clientSecret) } : {}),
       redirects: v.redirect_uris,
-      name: v.client_name,
+      name: clientName,
     };
     await env.store.commit([put('oauth', client, null)]);
     return json(
       {
         client_id: client.id,
+        ...(clientSecret ? { client_secret: clientSecret, client_secret_expires_at: 0 } : {}),
+        client_id_issued_at: issuedAt,
         client_name: client.name,
         redirect_uris: client.redirects,
-        token_endpoint_auth_method: 'none',
-        grant_types: ['authorization_code', 'refresh_token'],
-        response_types: ['code'],
+        token_endpoint_auth_method: authMethod,
+        grant_types: v.grant_types ?? ['authorization_code', 'refresh_token'],
+        response_types: v.response_types ?? ['code'],
       },
       201,
     );
@@ -291,18 +348,22 @@ export async function oauth(request: Request, env: Env, path: string): Promise<R
     const clientId = p.get('client_id') ?? '',
       redirect = p.get('redirect_uri') ?? '',
       challenge = p.get('code_challenge') ?? '',
-      requested = p.get('resource') ?? resource;
-    const wants = [...new Set((p.get('scope') ?? 'content:read content:write').split(' ').filter(Boolean))];
+      requested = normalizeResource(p.get('resource'), resource),
+      rawState = p.get('state');
+    const rawScope = p.get('scope')?.trim();
+    const wants = [...new Set((rawScope || 'content:read content:write').split(/\s+/).filter(Boolean))];
     const client = await env.store.get('oauth', clientId);
     if (client?.kind !== 'client' || client.expires < Date.now() || !client.redirects?.includes(redirect))
       return oauthError('invalid_request', 'Klien atau URL pengalihan tidak terdaftar.');
+    if (rawState !== null && rawState.length > 16384)
+      return oauthError('invalid_request', 'Parameter state terlalu panjang.');
+    if (wants.some((s) => !scopes.includes(s)))
+      return oauthError('invalid_scope', 'Cakupan izin tidak didukung.');
     if (
       p.get('response_type') !== 'code' ||
       p.get('code_challenge_method') !== 'S256' ||
-      !/^[\w-]{43}$/.test(challenge) ||
-      requested !== resource ||
-      !wants.length ||
-      wants.some((s) => !scopes.includes(s))
+      !/^[A-Za-z0-9_-]{43}$/.test(challenge) ||
+      requested !== resource
     )
       return oauthError(
         'invalid_request',
@@ -317,7 +378,7 @@ export async function oauth(request: Request, env: Env, path: string): Promise<R
       challenge,
       resource,
       scope: wants.join(' '),
-      state: p.get('state')?.slice(0, 1000),
+      state: rawState ?? undefined,
       name: client.name,
     };
     await env.store.commit([put('oauth', consent, null)]);
@@ -358,12 +419,22 @@ export async function oauth(request: Request, env: Env, path: string): Promise<R
     return json({ redirect: to.href });
   }
   if ((path === '/oauth/token' || path === '/oauth/revoke') && method === 'POST') {
-    if (!request.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded'))
+    if (!/^application\/x-www-form-urlencoded\b/i.test(request.headers.get('Content-Type') ?? ''))
       return oauthError('invalid_request', 'Gunakan application/x-www-form-urlencoded.');
     await limit(env.store, 'oauth_token_' + (request.headers.get('CF-Connecting-IP') ?? 'local'), 100);
     const p = new URLSearchParams(new TextDecoder().decode(await body(request, 16000)));
+    const creds = clientCredentials(request, p);
+    if (creds.invalid || !creds.clientId)
+      return oauthError('invalid_client', 'Kredensial klien tidak valid.', 401);
+    const client = await env.store.get('oauth', creds.clientId);
+    if (client?.kind !== 'client' || client.expires <= Date.now())
+      return oauthError('invalid_client', 'Klien tidak valid.', 401);
+    if (client.authMethod && client.authMethod !== 'none') {
+      if (!creds.clientSecret || (await digest(creds.clientSecret)) !== client.secretHash)
+        return oauthError('invalid_client', 'Autentikasi klien gagal.', 401);
+    }
     const grant = p.get('grant_type'),
-      clientId = p.get('client_id');
+      clientId = creds.clientId;
     const secret = p.get(
       path.endsWith('revoke') ? 'token' : grant === 'authorization_code' ? 'code' : 'refresh_token',
     );
@@ -375,11 +446,12 @@ export async function oauth(request: Request, env: Env, path: string): Promise<R
       }
       return json({});
     }
+    const requestedResource = normalizeResource(p.get('resource'), resource);
     if (
       !row ||
       row.expires <= Date.now() ||
       row.clientId !== clientId ||
-      row.resource !== (p.get('resource') ?? resource)
+      row.resource !== requestedResource
     )
       return oauthError('invalid_grant', 'Kode, token, atau resource tidak cocok.');
     if (grant === 'authorization_code') {
@@ -399,8 +471,17 @@ export async function oauth(request: Request, env: Env, path: string): Promise<R
         row.redirect !== p.get('redirect_uri')
       )
         return oauthError('invalid_grant', 'Verifikasi PKCE atau URI pengalihan gagal.');
-    } else if (grant !== 'refresh_token' || row.kind !== 'refresh')
+    } else if (grant === 'refresh_token' && row.kind === 'refresh') {
+      const profile = row.userId ? await env.store.get('profiles', row.userId) : null;
+      if (
+        !profile ||
+        profile.role === 'student' ||
+        (row.scope?.split(' ').includes('content:publish') && profile.role !== 'admin')
+      )
+        return oauthError('invalid_grant', 'Hak akses pengguna berubah.');
+    } else {
       return oauthError('unsupported_grant_type', 'Jenis grant tidak didukung.');
+    }
     try {
       return await accessPair(env, row);
     } catch (e) {

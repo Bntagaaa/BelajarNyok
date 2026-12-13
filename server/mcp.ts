@@ -65,21 +65,30 @@ async function idempotent(env: Env, actor: Actor, tool: string, args: object, ru
   await env.store.commit([put('idempotency', { id, hash, result }, pending)]);
   return result;
 }
+const MCP_CLIENT_ORIGINS = new Set([
+  'https://chatgpt.com',
+  'https://chat.openai.com',
+  'https://gemini.google.com',
+  'https://aistudio.google.com',
+  'https://business.gemini.google',
+]);
+export function isAllowedMcpOrigin(origin: string, env: Env) {
+  return origin === env.frontend || origin === env.origin || MCP_CLIENT_ORIGINS.has(origin);
+}
 export async function handleMcp(request: Request, env: Env) {
   const advertisedOrigin = request.headers.get('Origin');
-  if (
-    advertisedOrigin &&
-    advertisedOrigin !== env.frontend &&
-    advertisedOrigin !== env.origin &&
-    advertisedOrigin !== 'https://chatgpt.com'
-  )
+  if (advertisedOrigin && !isAllowedMcpOrigin(advertisedOrigin, env))
     return json({ error: 'Origin tidak diizinkan.' }, 403);
   const actor = await mcpActor(request, env);
-  if (!actor)
-    return json({ error: 'invalid_token' }, 401, {
-      'WWW-Authenticate':
-        'Bearer resource_metadata="' + env.origin + '/.well-known/oauth-protected-resource/mcp"',
-    });
+  if (!actor) {
+    const hasAuth = request.headers.has('Authorization');
+    const wwwAuth =
+      (hasAuth ? 'Bearer error="invalid_token", ' : 'Bearer ') +
+      'resource_metadata="' +
+      env.origin +
+      '/.well-known/oauth-protected-resource/mcp", scope="content:read content:write"';
+    return json({ error: 'invalid_token' }, 401, { 'WWW-Authenticate': wwwAuth });
+  }
   await limit(env.store, 'mcp_' + actor.profile.id, 120);
   if (request.method !== 'POST')
     return new Response(null, { status: 405, headers: { Allow: 'POST, OPTIONS' } });
@@ -538,9 +547,13 @@ export async function handleMcp(request: Request, env: Env) {
   });
   await server.connect(transport);
   const bytes = await body(request);
+  const clonedHeaders = new Headers(request.headers);
+  const accept = clonedHeaders.get('Accept') ?? '';
+  if (!accept || accept.includes('*/*') || accept.includes('application/json'))
+    clonedHeaders.set('Accept', 'application/json, text/event-stream');
   const copy = new Request(request.url, {
     method: 'POST',
-    headers: request.headers,
+    headers: clonedHeaders,
     body: bytes as BodyInit,
   });
   return transport.handleRequest(copy);
