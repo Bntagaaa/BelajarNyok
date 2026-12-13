@@ -1,0 +1,81 @@
+name: MCP production diagnostic
+on:
+  push:
+    branches: ['ai/mcp-production-diagnostic']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Probe production OAuth metadata and MCP authentication (read-only)
+        shell: bash
+        env:
+          MCP_ORIGIN: https://belajarnyok-mcp.belajarnyokk.workers.dev
+          MCP_DIAGNOSTIC_TOKEN: ${{ secrets.MCP_DIAGNOSTIC_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          origin = os.environ["MCP_ORIGIN"]
+          failures = []
+          def check(label, condition):
+              print(("PASS" if condition else "FAIL") + ": " + label, flush=True)
+              if not condition: failures.append(label)
+          def request(path, payload=None, headers=None):
+              h = {"Accept": "application/json, text/event-stream", "User-Agent": "BelajarNyok-MCP-Diagnostic/1"}
+              h.update(headers or {})
+              data = None
+              if payload is not None:
+                  h["Content-Type"] = "application/json"
+                  data = json.dumps(payload).encode()
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(origin + path, data=data, headers=h), timeout=15) as r:
+                      return r.status, r.headers, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.headers, e.read()
+              except (urllib.error.URLError, TimeoutError) as e:
+                  print("Network error:", type(e).__name__, str(e), flush=True)
+                  return 0, {}, b""
+          def parse(body):
+              try: return json.loads(body)
+              except (ValueError, UnicodeError): return {}
+          status, _, body = request("/api/config")
+          cfg = parse(body)
+          check(f"Worker API reachable (HTTP {status})", status == 200 and bool(cfg.get("supabaseUrl")) and bool(cfg.get("anonKey")))
+          status, _, body = request("/.well-known/oauth-protected-resource/mcp")
+          resource = parse(body)
+          check(f"Protected resource metadata (HTTP {status})", status == 200 and resource.get("resource") == origin + "/mcp" and origin in resource.get("authorization_servers", []))
+          check("Content read/write scopes advertised", {"content:read", "content:write"} <= set(resource.get("scopes_supported", [])))
+          status, _, body = request("/.well-known/oauth-authorization-server")
+          auth = parse(body)
+          check(f"Authorization server metadata (HTTP {status})", status == 200 and auth.get("issuer") == origin)
+          check("OAuth endpoints, DCR, PKCE and refresh grant advertised", all(auth.get(k) == origin + p for k,p in [("authorization_endpoint", "/oauth/authorize"), ("token_endpoint", "/oauth/token"), ("registration_endpoint", "/oauth/register")]) and "S256" in auth.get("code_challenge_methods_supported", []) and "refresh_token" in auth.get("grant_types_supported", []))
+          init = {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"belajarnyok-diagnostic","version":"1.0.0"}}}
+          tools = {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
+          for label, extra in [("no Origin", {}), ("chatgpt.com", {"Origin":"https://chatgpt.com"})]:
+              for method, payload in [("initialize",init),("tools/list",tools)]:
+                  status, h, _ = request("/mcp", payload, extra)
+                  challenge = h.get("WWW-Authenticate", "")
+                  check(f"Unauthenticated {method}, {label} (HTTP {status})", status == 401 and origin + "/.well-known/oauth-protected-resource/mcp" in challenge)
+          status, _, _ = request("/mcp", init, {"Origin":"https://chat.openai.com"})
+          print(f"Legacy ChatGPT origin probe (informational): HTTP {status}", flush=True)
+          token = os.environ.get("MCP_DIAGNOSTIC_TOKEN", "")
+          if token:
+              secure = {"Authorization": "Bearer " + token, "Origin": "https://chatgpt.com"}
+              status, _, body = request("/mcp", init, secure)
+              result = parse(body)
+              check(f"Authenticated initialize (HTTP {status})", status == 200 and bool(result.get("result", {}).get("serverInfo")))
+              status, _, body = request("/mcp", tools, secure)
+              result = parse(body)
+              names = {t.get("name") for t in result.get("result", {}).get("tools", [])}
+              check(f"Authenticated tools/list (HTTP {status})", status == 200 and {"get_platform_info", "get_content_schema", "create_questions_bulk", "import_lesson"} <= names)
+              info = {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_platform_info","arguments":{}}}
+              status, _, body = request("/mcp", info, secure)
+              result = parse(body)
+              check(f"Authenticated read-only get_platform_info (HTTP {status})", status == 200 and bool(result.get("result")) and not result.get("result", {}).get("isError"))
+          else:
+              print("SKIP: Authenticated initialize/tools/list/get_platform_info: configure a short-lived admin MCP access token in GitHub Actions secret MCP_DIAGNOSTIC_TOKEN.", flush=True)
+          if failures: raise SystemExit(1)
+          PY
