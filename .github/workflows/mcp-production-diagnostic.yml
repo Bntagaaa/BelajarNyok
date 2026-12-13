@@ -14,6 +14,7 @@ jobs:
         shell: bash
         env:
           MCP_ORIGIN: https://belajarnyok-mcp.belajarnyokk.workers.dev
+          MCP_DIAGNOSTIC_TOKEN: ${{ secrets.MCP_DIAGNOSTIC_TOKEN }}
         run: |
           python3 - <<'PY'
           import json, os, urllib.request, urllib.error
@@ -60,6 +61,21 @@ jobs:
                   check(f"Unauthenticated {method}, {label} (HTTP {status})", status == 401 and origin + "/.well-known/oauth-protected-resource/mcp" in challenge)
           status, _, _ = request("/mcp", init, {"Origin":"https://chat.openai.com"})
           print(f"Legacy ChatGPT origin probe (informational): HTTP {status}", flush=True)
-          print("Authenticated initialize/tools/list/get_platform_info: NOT TESTED (no authorized MCP token available).", flush=True)
+          token = os.environ.get("MCP_DIAGNOSTIC_TOKEN", "")
+          if token:
+              secure = {"Authorization": "Bearer " + token, "Origin": "https://chatgpt.com"}
+              status, _, body = request("/mcp", init, secure)
+              result = parse(body)
+              check(f"Authenticated initialize (HTTP {status})", status == 200 and bool(result.get("result", {}).get("serverInfo")))
+              status, _, body = request("/mcp", tools, secure)
+              result = parse(body)
+              names = {t.get("name") for t in result.get("result", {}).get("tools", [])}
+              check(f"Authenticated tools/list (HTTP {status})", status == 200 and {"get_platform_info", "get_content_schema", "create_questions_bulk", "import_lesson"} <= names)
+              info = {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_platform_info","arguments":{}}}
+              status, _, body = request("/mcp", info, secure)
+              result = parse(body)
+              check(f"Authenticated read-only get_platform_info (HTTP {status})", status == 200 and bool(result.get("result")) and not result.get("result", {}).get("isError"))
+          else:
+              print("SKIP: Authenticated initialize/tools/list/get_platform_info: configure a short-lived admin MCP access token in GitHub Actions secret MCP_DIAGNOSTIC_TOKEN.", flush=True)
           if failures: raise SystemExit(1)
           PY
